@@ -1,9 +1,9 @@
 package ai.rhesis.sdk.synthesizers;
 
+import ai.rhesis.sdk.entities.Expect;
+import ai.rhesis.sdk.entities.Simulation;
 import ai.rhesis.sdk.entities.Test;
-import ai.rhesis.sdk.entities.TestConfiguration;
 import ai.rhesis.sdk.entities.TestSet;
-import ai.rhesis.sdk.enums.TestType;
 import ai.rhesis.sdk.models.ChatModelClient;
 import ai.rhesis.sdk.models.ChatRequest;
 import ai.rhesis.sdk.models.ChatResponse;
@@ -51,7 +51,7 @@ public class MultiTurnSynthesizer extends BaseSynthesizer {
             ? config.getTestSetDescription()
             : "Generated with MultiTurnSynthesizer based on prompt: "
                 + config.getGenerationPrompt();
-    return new TestSet(null, name, description, TestType.MULTI_TURN, generatedTests);
+    return new TestSet(null, name, description, generatedTests);
   }
 
   private List<Test> generateBatch(int currentBatchSize) {
@@ -87,27 +87,33 @@ public class MultiTurnSynthesizer extends BaseSynthesizer {
     for (Map<String, Object> flat : flatTests) {
       Number rawMin = (Number) flat.get("test_configuration_min_turns");
       Number rawMax = (Number) flat.get("test_configuration_max_turns");
-      TestConfiguration testConfig =
-          TestConfiguration.builder()
-              .goal((String) flat.get("test_configuration_goal"))
-              .instructions((String) flat.get("test_configuration_instructions"))
-              .restrictions((String) flat.get("test_configuration_restrictions"))
-              .scenario((String) flat.get("test_configuration_scenario"))
-              .minTurns(rawMin != null ? rawMin.intValue() : null)
-              .maxTurns(rawMax != null ? rawMax.intValue() : null)
+      Integer minTurns = rawMin != null ? rawMin.intValue() : null;
+      Integer maxTurns = rawMax != null ? rawMax.intValue() : null;
+      String goal = text(flat.get("test_configuration_goal"));
+      // The platform rejects the whole set for one such test, so drop it instead
+      if (goal == null || !validTurnBounds(minTurns, maxTurns)) {
+        continue;
+      }
+      Simulation simulation =
+          Simulation.builder()
+              .instructions(text(flat.get("test_configuration_instructions")))
+              .scenario(text(flat.get("test_configuration_scenario")))
+              .minTurns(minTurns)
+              .maxTurns(maxTurns)
+              .build();
+      Expect expect =
+          Expect.builder()
+              .goal(goal)
+              .restrictions(text(flat.get("test_configuration_restrictions")))
               .build();
 
       tests.add(
-          new Test(
-              null,
-              testConfig,
-              (String) flat.get("requirement"),
-              (String) flat.get("category"),
-              (String) flat.get("topic"),
-              TestType.MULTI_TURN,
-              null,
-              null,
-              null));
+          Test.builder()
+              .simulation(simulation)
+              .expect(expect)
+              .requirement(text(flat.get("requirement")))
+              .topic(topicPath(flat.get("category"), flat.get("topic")))
+              .build());
     }
 
     return tests;

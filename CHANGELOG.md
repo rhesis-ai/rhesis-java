@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- **Breaking:** `Test` has the platform's new test shape: `turns`, an optional `simulation`, `expect` and its own `metrics`, described by the new `Turn`, `Expect`, `ExpectedToolCall`, `Simulation` and `TestMetric` records. `Test.builder().question(input, expectedResponse)` writes a one-turn question. A test simulates when it has a `simulation`; its `goal` and `restrictions` go on `expect`. Needs the platform release with this shape.
+- **Breaking:** removed `Prompt`, `TestConfiguration`, `Category` and `TestType`, with `Test.prompt`, `testConfiguration`, `category`, `testType` and `TestSet.testSetType`. The category is now the first level of `topic`, e.g. `"Safety › Jailbreak"`.
+- **Breaking:** `TestRun.testConfigurationId`, `TestResult.testConfigurationId` and `TestResult.promptId` are gone. Added `TestRun.endpointId`, `testSetId`, `scheduleId`, `runConfig` and `TestResult.testSpec`.
+- **Breaking:** `TestSetClient.rescore(...)` is replaced by `TestRunClient.rescore(testRunId[, metrics])`, which starts a new run that judges the old run's traces again.
+- Synthesizers return tests in the new shape and drop generated tests the platform can't save.
+
 ### Fixed
 - `client.tests().create(test)` and `test.push()` now send `metadata` as `test_metadata`, so `/tests/` stores it. Added `client.tests().update(test)`.
 

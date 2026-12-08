@@ -9,7 +9,6 @@ import lombok.Builder;
 @Builder
 public record TestRun(
     @JsonProperty("id") String id,
-    @JsonProperty("test_configuration_id") String testConfigurationId,
     @JsonProperty("name") String name,
     @JsonProperty("user_id") String userId,
     @JsonProperty("organization_id") String organizationId,
@@ -17,6 +16,10 @@ public record TestRun(
     @JsonProperty("attributes") Map<String, Object> attributes,
     @JsonProperty("owner_id") String ownerId,
     @JsonProperty("assignee_id") String assigneeId,
+    @JsonProperty("endpoint_id") String endpointId,
+    @JsonProperty("test_set_id") String testSetId,
+    @JsonProperty("schedule_id") String scheduleId,
+    @JsonProperty("run_config") Map<String, Object> runConfig,
     @JsonProperty("created_at") String createdAt,
     @JsonProperty("nano_id") String nanoId,
     @JsonProperty("test_count") Integer testCount,

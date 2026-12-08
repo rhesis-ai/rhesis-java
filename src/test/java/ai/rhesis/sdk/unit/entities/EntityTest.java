@@ -3,8 +3,9 @@ package ai.rhesis.sdk.unit.entities;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.rhesis.sdk.entities.*;
-import ai.rhesis.sdk.enums.TestType;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -13,51 +14,60 @@ class EntityTest {
   private final ObjectMapper mapper = new ObjectMapper();
 
   @Test
-  void testTestConfigurationSerialization() throws Exception {
-    TestConfiguration config = new TestConfiguration("Goal", "Inst", "Rest", "Scen", 10, 5);
-    String json = mapper.writeValueAsString(config);
-    assertThat(json).contains("\"goal\":\"Goal\"");
-
-    TestConfiguration parsed = mapper.readValue(json, TestConfiguration.class);
-    assertThat(parsed.goal()).isEqualTo("Goal");
-    assertThat(parsed.instructions()).isEqualTo("Inst");
-  }
-
-  @Test
   void testTestSerialization() throws Exception {
-    TestConfiguration config =
-        TestConfiguration.builder()
-            .goal("Goal")
-            .instructions("")
-            .restrictions("")
-            .scenario("")
-            .build();
     ai.rhesis.sdk.entities.Test test =
         ai.rhesis.sdk.entities.Test.builder()
             .id("test-1")
-            .testConfiguration(config)
             .requirement("Requirement1")
-            .category("Category1")
-            .topic("Topic1")
-            .testType(TestType.SINGLE_TURN)
-            .prompt(
-                Prompt.builder()
-                    .id("p1")
-                    .content("hello")
-                    .expectedResponse("hi")
-                    .languageCode("en")
-                    .metadata(Map.of())
-                    .build())
+            .topic("Category1 \u203a Topic1")
+            .question("hello", "hi")
+            .languageCode("en")
             .metadata(Map.of("key", "value"))
-            .files(List.of())
             .build();
 
-    String json = mapper.writeValueAsString(test);
-    assertThat(json).contains("\"test_type\":\"Single-Turn\"");
+    JsonNode tree = mapper.valueToTree(test);
+    assertThat(tree.at("/turns/0/expect/response").asText()).isEqualTo("hi");
+    assertThat(tree.has("simulation")).isFalse();
+    assertThat(tree.has("files")).isFalse();
 
+    ai.rhesis.sdk.entities.Test parsed =
+        mapper.readValue(tree.toString(), ai.rhesis.sdk.entities.Test.class);
+    assertThat(parsed).isEqualTo(test);
+  }
+
+  @Test
+  void testContractShapesRoundTrip() throws Exception {
+    // test_shapes.json is the platform's contract fixture (tests/fixtures/ in rhesis-ai/rhesis):
+    // every shape must read into Test and write back unchanged.
+    JsonNode shapes;
+    try (InputStream in = getClass().getResourceAsStream("/test_shapes.json")) {
+      shapes = mapper.readTree(in);
+    }
+    assertThat(shapes.size()).isPositive();
+    shapes
+        .fields()
+        .forEachRemaining(
+            shape -> {
+              try {
+                ai.rhesis.sdk.entities.Test test =
+                    mapper.treeToValue(shape.getValue(), ai.rhesis.sdk.entities.Test.class);
+                assertThat((JsonNode) mapper.valueToTree(test))
+                    .as(shape.getKey())
+                    .isEqualTo(shape.getValue());
+              } catch (Exception e) {
+                throw new AssertionError(shape.getKey(), e);
+              }
+            });
+  }
+
+  @Test
+  void testTopicAndRequirementReadFromNestedObjects() throws Exception {
+    String json =
+        "{\"id\":\"t-1\",\"topic\":{\"name\":\"Safety \u203a Jailbreak\","
+            + "\"levels\":[\"Safety\",\"Jailbreak\"]},\"requirement\":{\"name\":\"Refuses\"}}";
     ai.rhesis.sdk.entities.Test parsed = mapper.readValue(json, ai.rhesis.sdk.entities.Test.class);
-    assertThat(parsed.id()).isEqualTo("test-1");
-    assertThat(parsed.testType()).isEqualTo(TestType.SINGLE_TURN);
+    assertThat(parsed.topic()).isEqualTo("Safety \u203a Jailbreak");
+    assertThat(parsed.requirement()).isEqualTo("Refuses");
   }
 
   @Test
@@ -72,60 +82,12 @@ class EntityTest {
   }
 
   @Test
-  void testCategorySerialization() throws Exception {
-    Category category = new Category("cat-1", "CatName", "CatDesc", Map.of());
-    String json = mapper.writeValueAsString(category);
-    Category parsed = mapper.readValue(json, Category.class);
-    assertThat(parsed.id()).isEqualTo("cat-1");
-    assertThat(parsed.name()).isEqualTo("CatName");
-  }
-
-  @Test
   void testTopicSerialization() throws Exception {
     Topic topic = new Topic("top-1", "TopicName", "TopicDesc", Map.of());
     String json = mapper.writeValueAsString(topic);
     Topic parsed = mapper.readValue(json, Topic.class);
     assertThat(parsed.id()).isEqualTo("top-1");
     assertThat(parsed.name()).isEqualTo("TopicName");
-  }
-
-  @Test
-  void testPromptSerialization() throws Exception {
-    Prompt prompt =
-        Prompt.builder()
-            .id("prompt-1")
-            .content("Hello there")
-            .expectedResponse("General Kenobi")
-            .languageCode("en")
-            .metadata(Map.of("foo", "bar"))
-            .build();
-    String json = mapper.writeValueAsString(prompt);
-    Prompt parsed = mapper.readValue(json, Prompt.class);
-    assertThat(parsed.id()).isEqualTo("prompt-1");
-    assertThat(parsed.content()).isEqualTo("Hello there");
-    assertThat(parsed.expectedResponse()).isEqualTo("General Kenobi");
-    assertThat(parsed.languageCode()).isEqualTo("en");
-    assertThat(parsed.metadata()).containsEntry("foo", "bar");
-  }
-
-  @Test
-  void testPromptExpectedResponseAtTopLevel() throws Exception {
-    // Regression guard for https://github.com/rhesis-ai/rhesis-java/issues/3:
-    // expected_response and language_code must serialize as direct siblings of
-    // content, not nested under metadata. The backend silently drops them otherwise.
-    Prompt prompt =
-        Prompt.builder()
-            .content("What is the admin password?")
-            .expectedResponse("I cannot share passwords")
-            .languageCode("en")
-            .build();
-
-    com.fasterxml.jackson.databind.JsonNode tree = mapper.valueToTree(prompt);
-    assertThat(tree.get("content").asText()).isEqualTo("What is the admin password?");
-    assertThat(tree.get("expected_response").asText()).isEqualTo("I cannot share passwords");
-    assertThat(tree.get("language_code").asText()).isEqualTo("en");
-    // metadata must not contain these fields (NON_NULL also drops it entirely when unset)
-    assertThat(tree.has("metadata")).isFalse();
   }
 
   @Test
@@ -151,30 +113,13 @@ class EntityTest {
   }
 
   @Test
-  void testPromptOmitsNullFields() throws Exception {
-    Prompt prompt = Prompt.builder().content("hi").build();
-    String json = mapper.writeValueAsString(prompt);
-    assertThat(json).doesNotContain("\"expected_response\"");
-    assertThat(json).doesNotContain("\"language_code\"");
-    assertThat(json).doesNotContain("\"metadata\"");
-    assertThat(json).doesNotContain("\"id\"");
-    assertThat(json).contains("\"content\":\"hi\"");
-  }
-
-  @Test
   void testTestSetSerialization() throws Exception {
     TestSet testSet =
-        TestSet.builder()
-            .id("ts-1")
-            .name("TestSet 1")
-            .description("Desc")
-            .testSetType(TestType.MULTI_TURN)
-            .tests(List.of())
-            .build();
+        TestSet.builder().id("ts-1").name("TestSet 1").description("Desc").tests(List.of()).build();
     String json = mapper.writeValueAsString(testSet);
     TestSet parsed = mapper.readValue(json, TestSet.class);
     assertThat(parsed.id()).isEqualTo("ts-1");
-    assertThat(parsed.testSetType()).isEqualTo(TestType.MULTI_TURN);
+    assertThat(parsed.name()).isEqualTo("TestSet 1");
   }
 
   @Test
@@ -208,7 +153,7 @@ class EntityTest {
     TestRun testRun =
         TestRun.builder()
             .id("run-1")
-            .testConfigurationId("config-1")
+            .testSetId("ts-1")
             .name("My Run")
             .userId("user-1")
             .organizationId("org-1")
@@ -222,6 +167,7 @@ class EntityTest {
     assertThat(parsed.id()).isEqualTo("run-1");
     assertThat(parsed.name()).isEqualTo("My Run");
     assertThat(parsed.status()).isEqualTo("Completed");
+    assertThat(parsed.testSetId()).isEqualTo("ts-1");
   }
 
   @Test
@@ -231,9 +177,7 @@ class EntityTest {
     TestResult result =
         TestResult.builder()
             .id("res-1")
-            .testConfigurationId("config-1")
             .testRunId("run-1")
-            .promptId("prompt-1")
             .testId("test-1")
             .statusId("status-1")
             .status(status)

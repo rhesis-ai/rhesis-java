@@ -24,6 +24,28 @@ public class TestRunClient {
     return httpClient.get("/test_runs/" + id, TestRun.class);
   }
 
+  /**
+   * Re-score a test run: start a new run that judges its traces again, without calling the
+   * endpoint. The old run's results stay.
+   *
+   * @param testRunId the run to re-score
+   * @param metrics the metrics to judge with, as for {@link TestSetClient#execute}; null for the
+   *     ones a run would use
+   * @return the new run's "test_run_id", its "task_id" and the "source_run_id"
+   */
+  public Map<String, Object> rescore(String testRunId, List<Map<String, Object>> metrics) {
+    if (testRunId == null) {
+      throw new IllegalArgumentException("testRunId must be provided");
+    }
+    Map<String, Object> body = metrics == null ? Map.of() : Map.of("metrics", metrics);
+    return httpClient.post(
+        "/test_runs/" + testRunId + "/rescore", body, new TypeReference<Map<String, Object>>() {});
+  }
+
+  public Map<String, Object> rescore(String testRunId) {
+    return rescore(testRunId, null);
+  }
+
   public List<TestResult> getTestResults(String testRunId) {
     if (testRunId == null) {
       throw new IllegalArgumentException("testRunId must be provided");

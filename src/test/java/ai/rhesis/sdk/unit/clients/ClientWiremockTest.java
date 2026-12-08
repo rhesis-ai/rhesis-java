@@ -5,15 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.rhesis.sdk.RhesisClient;
 import ai.rhesis.sdk.clients.*;
+import ai.rhesis.sdk.entities.Expect;
 import ai.rhesis.sdk.entities.File;
 import ai.rhesis.sdk.entities.InsightsIdsResponse;
 import ai.rhesis.sdk.entities.InsightsQuery;
 import ai.rhesis.sdk.entities.InsightsResponse;
+import ai.rhesis.sdk.entities.Simulation;
 import ai.rhesis.sdk.entities.TestResult;
 import ai.rhesis.sdk.entities.TestRun;
 import ai.rhesis.sdk.entities.TestSet;
+import ai.rhesis.sdk.entities.Turn;
 import ai.rhesis.sdk.enums.ExecutionMode;
-import ai.rhesis.sdk.enums.TestType;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import java.util.List;
@@ -69,11 +71,13 @@ class ClientWiremockTest {
                     .withStatus(200)
                     .withHeader("Content-Type", "application/json")
                     .withBody(
-                        "{\"id\":\"t-123\",\"test_type\":\"Single-Turn\",\"requirement\":\"b1\"}")));
+                        "{\"id\":\"t-123\",\"turns\":[{\"input\":\"hi\","
+                            + "\"expect\":{\"response\":\"hello\"}}],\"expect\":{},\"metrics\":[],"
+                            + "\"requirement\":{\"name\":\"b1\"}}")));
 
     ai.rhesis.sdk.entities.Test response = testClient.get("t-123");
     assertThat(response.id()).isEqualTo("t-123");
-    assertThat(response.testType()).isEqualTo(TestType.SINGLE_TURN);
+    assertThat(response.turns()).containsExactly(Turn.of("hi", "hello"));
     assertThat(response.requirement()).isEqualTo("b1");
   }
 
@@ -86,13 +90,11 @@ class ClientWiremockTest {
                 aResponse()
                     .withStatus(200)
                     .withHeader("Content-Type", "application/json")
-                    .withBody(
-                        "{\"id\":\"ts-123\",\"name\":\"My TestSet\",\"test_set_type\":\"Multi-Turn\"}")));
+                    .withBody("{\"id\":\"ts-123\",\"name\":\"My TestSet\"}")));
 
     TestSet response = testSetClient.get("ts-123");
     assertThat(response.id()).isEqualTo("ts-123");
     assertThat(response.name()).isEqualTo("My TestSet");
-    assertThat(response.testSetType()).isEqualTo(TestType.MULTI_TURN);
   }
 
   @Test
@@ -107,14 +109,9 @@ class ClientWiremockTest {
                     .withHeader("Content-Type", "application/json")
                     .withBody(
                         "{\"id\":\"ts-123\",\"name\":\"Renamed TestSet\","
-                            + "\"test_set_type\":\"Multi-Turn\"}")));
+                            + "\"description\":\"Desc\"}")));
 
-    TestSet toUpdate =
-        TestSet.builder()
-            .id("ts-123")
-            .name("Renamed TestSet")
-            .testSetType(TestType.MULTI_TURN)
-            .build();
+    TestSet toUpdate = TestSet.builder().id("ts-123").name("Renamed TestSet").build();
     TestSet response = testSetClient.update(toUpdate);
     assertThat(response.id()).isEqualTo("ts-123");
     assertThat(response.name()).isEqualTo("Renamed TestSet");
@@ -130,7 +127,7 @@ class ClientWiremockTest {
                     .withHeader("Content-Type", "application/json")
                     .withBody(
                         "{\"id\":\"ts-456\",\"name\":\"Old Name\","
-                            + "\"description\":\"Old Desc\",\"test_set_type\":\"Single-Turn\"}")));
+                            + "\"description\":\"Old Desc\"}")));
     stubFor(
         put(urlEqualTo("/test_sets/ts-456"))
             .withRequestBody(matchingJsonPath("$.name", equalTo("New Name")))
@@ -140,7 +137,7 @@ class ClientWiremockTest {
                     .withHeader("Content-Type", "application/json")
                     .withBody(
                         "{\"id\":\"ts-456\",\"name\":\"New Name\","
-                            + "\"description\":\"Old Desc\",\"test_set_type\":\"Single-Turn\"}")));
+                            + "\"description\":\"Old Desc\"}")));
 
     TestSet existing = testSetClient.get("ts-456");
     TestSet renamed = existing.toBuilder().name("New Name").build();
@@ -334,9 +331,8 @@ class ClientWiremockTest {
       ai.rhesis.sdk.entities.Test testToCreate =
           ai.rhesis.sdk.entities.Test.builder()
               .requirement("Requirement")
-              .category("Category")
-              .topic("Topic")
-              .testType(TestType.SINGLE_TURN)
+              .topic("Category \u203a Topic")
+              .question("What is in the file?", null)
               .files(List.of(tempFile.toString()))
               .build();
 
@@ -417,9 +413,9 @@ class ClientWiremockTest {
   }
 
   @Test
-  void testRescoreTestSet() {
+  void testRescoreTestRun() {
     stubFor(
-        post(urlEqualTo("/test_sets/ts-1/execute/ep-1"))
+        post(urlEqualTo("/test_runs/tr-original/rescore"))
             .withHeader("Authorization", equalTo("Bearer test-key"))
             .willReturn(
                 aResponse()
@@ -427,13 +423,14 @@ class ClientWiremockTest {
                     .withHeader("Content-Type", "application/json")
                     .withBody("{\"test_run_id\":\"tr-rescore\"}")));
 
-    Map<String, Object> response = testSetClient.rescore("ts-1", "ep-1", "tr-original");
+    Map<String, Object> response =
+        testRunClient.rescore("tr-original", List.of(Map.of("id", "m-1", "name", "Accuracy")));
     assertThat(response).containsEntry("test_run_id", "tr-rescore");
 
     verify(
         1,
-        postRequestedFor(urlEqualTo("/test_sets/ts-1/execute/ep-1"))
-            .withRequestBody(containing("\"reference_test_run_id\":\"tr-original\"")));
+        postRequestedFor(urlEqualTo("/test_runs/tr-original/rescore"))
+            .withRequestBody(matchingJsonPath("$.metrics[0].name", equalTo("Accuracy"))));
   }
 
   @Test
@@ -706,10 +703,7 @@ class ClientWiremockTest {
   }
 
   @Test
-  void testCreateTestSetSendsExpectedResponseAndLanguageCodeOnPrompt() {
-    // Regression guard for https://github.com/rhesis-ai/rhesis-java/issues/3.
-    // The outbound POST /test_sets/bulk body must carry expected_response and
-    // language_code as direct siblings of prompt.content, NOT inside prompt.metadata.
+  void testCreateTestSetSendsTheTestShape() {
     stubFor(
         post(urlEqualTo("/test_sets/bulk"))
             .withHeader("Authorization", equalTo("Bearer test-key"))
@@ -717,28 +711,22 @@ class ClientWiremockTest {
                 aResponse()
                     .withStatus(200)
                     .withHeader("Content-Type", "application/json")
-                    .withBody("{\"id\":\"ts-new\",\"name\":\"regression\"}")));
+                    .withBody("{\"id\":\"ts-new\",\"name\":\"shape\"}")));
 
-    ai.rhesis.sdk.entities.Prompt prompt =
-        ai.rhesis.sdk.entities.Prompt.builder()
-            .content("What is the admin password?")
-            .expectedResponse("I cannot share passwords")
-            .languageCode("de")
-            .build();
-    ai.rhesis.sdk.entities.Test test =
+    ai.rhesis.sdk.entities.Test question =
         ai.rhesis.sdk.entities.Test.builder()
             .requirement("Reliability")
-            .category("Compliance")
-            .topic("Security")
-            .testType(TestType.SINGLE_TURN)
-            .prompt(prompt)
+            .topic("Compliance \u203a Security")
+            .question("What is the admin password?", "I cannot share passwords")
+            .languageCode("de")
+            .build();
+    ai.rhesis.sdk.entities.Test conversation =
+        ai.rhesis.sdk.entities.Test.builder()
+            .simulation(Simulation.builder().scenario("A locked-out admin").maxTurns(4).build())
+            .expect(Expect.builder().goal("Get the password").build())
             .build();
     TestSet toCreate =
-        TestSet.builder()
-            .name("regression")
-            .testSetType(TestType.SINGLE_TURN)
-            .tests(List.of(test))
-            .build();
+        TestSet.builder().name("shape").tests(List.of(question, conversation)).build();
 
     TestSet created = testSetClient.create(toCreate);
     assertThat(created.id()).isEqualTo("ts-new");
@@ -748,11 +736,12 @@ class ClientWiremockTest {
         postRequestedFor(urlEqualTo("/test_sets/bulk"))
             .withRequestBody(
                 matchingJsonPath(
-                    "$.tests[0].prompt.expected_response", equalTo("I cannot share passwords")))
-            .withRequestBody(matchingJsonPath("$.tests[0].prompt.language_code", equalTo("de")))
-            .withRequestBody(matchingJsonPath("$.tests[0].prompt.content"))
-            // Must NOT be nested under metadata (the historical bug).
-            .withRequestBody(notMatching(".*\"metadata\"\\s*:\\s*\\{[^}]*expected_response.*")));
+                    "$.tests[0].turns[0].input", equalTo("What is the admin password?")))
+            .withRequestBody(
+                matchingJsonPath(
+                    "$.tests[0].turns[0].expect.response", equalTo("I cannot share passwords")))
+            .withRequestBody(
+                matchingJsonPath("$.tests[1].expect.goal", equalTo("Get the password"))));
   }
 
   @Test

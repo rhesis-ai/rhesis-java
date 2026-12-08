@@ -2,9 +2,7 @@ package ai.rhesis.sdk.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ai.rhesis.sdk.entities.Prompt;
 import ai.rhesis.sdk.entities.Test;
-import ai.rhesis.sdk.enums.TestType;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -22,10 +20,8 @@ class TestCreateIntegrationTest extends BaseIntegrationTest {
             .create(
                 Test.builder()
                     .requirement("Reliability")
-                    .category("Functionality")
-                    .topic("Metadata")
-                    .testType(TestType.SINGLE_TURN)
-                    .prompt(Prompt.builder().content("Is metadata kept?").build())
+                    .topic("Functionality \u203a Metadata")
+                    .question("Is metadata kept?", null)
                     .metadata(Map.of("marker", marker))
                     .build());
     try {

@@ -30,7 +30,7 @@ hs_err_pid*
 replay_pid*
 
 # sdk
-sdk
+/sdk
 sdk.env
 .env
 

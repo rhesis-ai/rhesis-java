@@ -67,17 +67,13 @@ public class TestRunWorkflowExample {
     }
 
     // --- Rescore an existing run ---
-    if (!testSets.isEmpty() && !endpoints.isEmpty() && !runs.isEmpty()) {
+    if (!runs.isEmpty()) {
       System.out.println("\n=== Rescore ===");
       try {
-        Map<String, Object> rescoreResult =
-            client
-                .testSets()
-                .rescore(testSets.get(0).id(), endpoints.get(0).id(), runs.get(0).id());
+        Map<String, Object> rescoreResult = client.testRuns().rescore(runs.get(0).id());
         System.out.println("Rescore submitted: " + rescoreResult);
       } catch (RhesisApiException e) {
-        System.out.println(
-            "Rescore failed (expected if run doesn't belong to this pair): " + e.getMessage());
+        System.out.println("Rescore failed: " + e.getMessage());
       }
     }
   }

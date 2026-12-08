@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import ai.rhesis.sdk.entities.File;
-import ai.rhesis.sdk.enums.TestType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -102,9 +101,8 @@ class FileIntegrationTest extends BaseIntegrationTest {
     ai.rhesis.sdk.entities.Test testToCreate =
         ai.rhesis.sdk.entities.Test.builder()
             .requirement("Integration Test Requirement")
-            .category("SDK")
-            .topic("Files Integration")
-            .testType(TestType.SINGLE_TURN)
+            .topic("SDK \u203a Files Integration")
+            .question("What does the attached image show?", null)
             .metadata(Map.of())
             .files(List.of(tempFile.toString()))
             .build();

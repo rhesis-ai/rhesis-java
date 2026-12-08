@@ -2,7 +2,6 @@ package ai.rhesis.sdk.synthesizers;
 
 import ai.rhesis.sdk.entities.Test;
 import ai.rhesis.sdk.entities.TestSet;
-import ai.rhesis.sdk.enums.TestType;
 import ai.rhesis.sdk.models.ChatModelClient;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -54,6 +53,6 @@ public class ConfigSynthesizer extends BaseSynthesizer {
         config.getTestSetDescription() != null
             ? config.getTestSetDescription()
             : "Generated with ConfigSynthesizer";
-    return new TestSet(null, name, description, TestType.SINGLE_TURN, generatedTests);
+    return new TestSet(null, name, description, generatedTests);
   }
 }
