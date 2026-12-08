@@ -8,6 +8,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 public class TestClient {
   private final InternalHttpClient httpClient;
@@ -25,28 +27,9 @@ public class TestClient {
   }
 
   public Test create(Test test) {
-    // Determine if we have files to upload
-    boolean hasFiles = test.files() != null && !test.files().isEmpty();
+    Test created = httpClient.post("/tests/", requestBody(test), Test.class);
 
-    // Create the test without files first
-    Test testToCreate =
-        hasFiles
-            ? new Test(
-                test.id(),
-                test.testConfiguration(),
-                test.requirement(),
-                test.category(),
-                test.topic(),
-                test.testType(),
-                test.prompt(),
-                test.metadata(),
-                null)
-            : test;
-
-    Test created = httpClient.post("/tests/", testToCreate, Test.class);
-
-    // Upload files if any
-    if (hasFiles) {
+    if (test.files() != null && !test.files().isEmpty()) {
       List<FileUpload> fileUploads =
           test.files().stream()
               .map(
@@ -65,6 +48,22 @@ public class TestClient {
     }
 
     return created;
+  }
+
+  public Test update(Test test) {
+    if (test.id() == null) {
+      throw new IllegalArgumentException("Cannot update a Test without an ID");
+    }
+    return httpClient.put("/tests/" + test.id(), requestBody(test), Test.class);
+  }
+
+  // POST and PUT /tests/ read test_metadata; only the bulk routes read metadata
+  private static Map<String, Object> requestBody(Test test) {
+    Map<String, Object> body = test.toMap();
+    body.remove("files"); // uploaded once the test exists
+    body.put("test_metadata", body.remove("metadata"));
+    body.values().removeIf(Objects::isNull);
+    return body;
   }
 
   public void delete(String id) {
