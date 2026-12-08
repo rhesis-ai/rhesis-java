@@ -139,6 +139,5 @@ TestRun lastRun = client.testSets()
     .lastRun(testSetId, endpointId);
 
 // Rescore a previous run
-Map<String, Object> rescore = client.testSets()
-    .rescore(testSetId, endpointId, lastRun.id());
+Map<String, Object> rescore = client.testRuns().rescore(lastRun.id());
 ```

@@ -413,9 +413,9 @@ class ClientWiremockTest {
   }
 
   @Test
-  void testRescoreTestSet() {
+  void testRescoreTestRun() {
     stubFor(
-        post(urlEqualTo("/test_sets/ts-1/execute/ep-1"))
+        post(urlEqualTo("/test_runs/tr-original/rescore"))
             .withHeader("Authorization", equalTo("Bearer test-key"))
             .willReturn(
                 aResponse()
@@ -423,13 +423,14 @@ class ClientWiremockTest {
                     .withHeader("Content-Type", "application/json")
                     .withBody("{\"test_run_id\":\"tr-rescore\"}")));
 
-    Map<String, Object> response = testSetClient.rescore("ts-1", "ep-1", "tr-original");
+    Map<String, Object> response =
+        testRunClient.rescore("tr-original", List.of(Map.of("id", "m-1", "name", "Accuracy")));
     assertThat(response).containsEntry("test_run_id", "tr-rescore");
 
     verify(
         1,
-        postRequestedFor(urlEqualTo("/test_sets/ts-1/execute/ep-1"))
-            .withRequestBody(containing("\"reference_test_run_id\":\"tr-original\"")));
+        postRequestedFor(urlEqualTo("/test_runs/tr-original/rescore"))
+            .withRequestBody(matchingJsonPath("$.metrics[0].name", equalTo("Accuracy"))));
   }
 
   @Test

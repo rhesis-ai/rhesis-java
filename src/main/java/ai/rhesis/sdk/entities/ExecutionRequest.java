@@ -11,8 +11,7 @@ import lombok.Builder;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ExecutionRequest(
     @JsonProperty("execution_options") ExecutionOptions executionOptions,
-    @JsonProperty("metrics") List<Map<String, Object>> metrics,
-    @JsonProperty("reference_test_run_id") String referenceTestRunId) {
+    @JsonProperty("metrics") List<Map<String, Object>> metrics) {
 
   @Builder
   @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -23,15 +22,6 @@ public record ExecutionRequest(
     return ExecutionRequest.builder()
         .executionOptions(ExecutionOptions.builder().executionMode(mode).build())
         .metrics(metrics)
-        .build();
-  }
-
-  public static ExecutionRequest forRescore(
-      ExecutionMode mode, List<Map<String, Object>> metrics, String referenceTestRunId) {
-    return ExecutionRequest.builder()
-        .executionOptions(ExecutionOptions.builder().executionMode(mode).build())
-        .metrics(metrics)
-        .referenceTestRunId(referenceTestRunId)
         .build();
   }
 }

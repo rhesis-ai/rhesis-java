@@ -67,7 +67,7 @@ public class TestSetClient {
    * @param endpointId the endpoint ID to execute tests against
    * @param mode execution mode (PARALLEL or SEQUENTIAL)
    * @param metrics optional list of metrics for this execution; each map should contain at least an
-   *     "id" key and optionally "name" and "scope"
+   *     "id" and "name", and optionally a "target" to judge on in this run only
    * @return the execution submission response
    */
   public Map<String, Object> execute(
@@ -80,50 +80,6 @@ public class TestSetClient {
     }
 
     ExecutionRequest body = ExecutionRequest.forExecution(mode, metrics);
-    String path = "/test_sets/" + testSetId + "/execute/" + endpointId;
-    return httpClient.post(path, body, new TypeReference<Map<String, Object>>() {});
-  }
-
-  /**
-   * Re-score outputs from an existing test run without calling the endpoint again.
-   *
-   * @param testSetId the test set ID
-   * @param endpointId the endpoint the original run was executed against
-   * @param referenceTestRunId the test run whose outputs to re-score
-   * @return the execution submission response
-   */
-  public Map<String, Object> rescore(
-      String testSetId, String endpointId, String referenceTestRunId) {
-    return rescore(testSetId, endpointId, referenceTestRunId, ExecutionMode.PARALLEL, null);
-  }
-
-  /**
-   * Re-score outputs from an existing test run without calling the endpoint again.
-   *
-   * @param testSetId the test set ID
-   * @param endpointId the endpoint the original run was executed against
-   * @param referenceTestRunId the test run whose outputs to re-score
-   * @param mode execution mode (PARALLEL or SEQUENTIAL)
-   * @param metrics optional list of metrics for re-scoring
-   * @return the execution submission response
-   */
-  public Map<String, Object> rescore(
-      String testSetId,
-      String endpointId,
-      String referenceTestRunId,
-      ExecutionMode mode,
-      List<Map<String, Object>> metrics) {
-    if (testSetId == null) {
-      throw new IllegalArgumentException("testSetId must be provided");
-    }
-    if (endpointId == null) {
-      throw new IllegalArgumentException("endpointId must be provided");
-    }
-    if (referenceTestRunId == null) {
-      throw new IllegalArgumentException("referenceTestRunId must be provided");
-    }
-
-    ExecutionRequest body = ExecutionRequest.forRescore(mode, metrics, referenceTestRunId);
     String path = "/test_sets/" + testSetId + "/execute/" + endpointId;
     return httpClient.post(path, body, new TypeReference<Map<String, Object>>() {});
   }
