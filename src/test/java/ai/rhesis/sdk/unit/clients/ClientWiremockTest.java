@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ClientWiremockTest {
@@ -45,6 +46,12 @@ class ClientWiremockTest {
     testResultClient = rhesisClient.testResults();
     insightsClient = rhesisClient.insights();
     fileClient = rhesisClient.files();
+  }
+
+  // verify(n, ...) counts every request the shared server saw, so start each test empty
+  @BeforeEach
+  void resetRequests() {
+    wireMockServer.resetRequests();
   }
 
   @AfterAll
@@ -340,6 +347,30 @@ class ClientWiremockTest {
       verify(1, postRequestedFor(urlEqualTo("/files/?entity_id=t-new&entity_type=Test")));
     } finally {
       java.nio.file.Files.delete(tempFile);
+    }
+  }
+
+  @Test
+  void testCreateAndUpdateTestSendTestMetadata() {
+    stubFor(post(urlEqualTo("/tests/")).willReturn(okJson("{\"id\":\"t-meta\"}")));
+    stubFor(put(urlEqualTo("/tests/t-meta")).willReturn(okJson("{\"id\":\"t-meta\"}")));
+
+    testClient.create(
+        ai.rhesis.sdk.entities.Test.builder().metadata(Map.of("source", "sdk")).build());
+    testClient.update(
+        ai.rhesis.sdk.entities.Test.builder()
+            .id("t-meta")
+            .metadata(Map.of("source", "sdk"))
+            .build());
+
+    for (var request :
+        List.of(
+            postRequestedFor(urlEqualTo("/tests/")),
+            putRequestedFor(urlEqualTo("/tests/t-meta")))) {
+      verify(
+          request
+              .withRequestBody(matchingJsonPath("$.test_metadata.source", equalTo("sdk")))
+              .withRequestBody(notMatching(".*\"metadata\".*")));
     }
   }
 

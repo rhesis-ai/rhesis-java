@@ -101,7 +101,7 @@ class TestSetRoundTripIntegrationTest extends BaseIntegrationTest {
   @org.junit.jupiter.api.Test
   @DisplayName("test metadata round-trips despite backend's test_metadata field rename")
   void testMetadataSurvivesRoundTrip() {
-    // The backend accepts "metadata" on POST but returns "test_metadata" on GET
+    // The bulk route accepts "metadata" but GET returns "test_metadata"
     // (renamed to avoid colliding with SQLAlchemy's reserved Model.metadata).
     // Test.metadata carries @JsonAlias("test_metadata") so the rename is transparent.
     String suffix = UUID.randomUUID().toString().substring(0, 8);
