@@ -3,10 +3,11 @@ package ai.rhesis.sdk.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import ai.rhesis.sdk.entities.Expect;
+import ai.rhesis.sdk.entities.Simulation;
 import ai.rhesis.sdk.entities.Test;
-import ai.rhesis.sdk.entities.TestConfiguration;
 import ai.rhesis.sdk.entities.TestSet;
-import ai.rhesis.sdk.enums.TestType;
+import ai.rhesis.sdk.entities.Turn;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,10 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 
 /**
- * End-to-end round-trip tests for fields on {@link Test} and {@link TestConfiguration} that are
- * only exercised by multi-turn tests (goal, instructions, restrictions, scenario, min_turns,
- * max_turns) plus the {@code test_metadata}/{@code metadata} naming mismatch between POST and GET
- * responses.
+ * Round-trips of a test's simulation, expectations, given turns and metadata through {@code POST
+ * /test_sets/bulk}.
  *
  * <p>Hits the real Rhesis backend; skipped if {@code RHESIS_API_KEY} is not set.
  */
@@ -44,35 +43,35 @@ class TestSetRoundTripIntegrationTest extends BaseIntegrationTest {
   }
 
   @org.junit.jupiter.api.Test
-  @DisplayName("multi-turn test_configuration round-trips through POST /test_sets/bulk")
-  void multiTurnTestConfigurationSurvivesRoundTrip() {
+  @DisplayName("a simulation and its expectations round-trip through POST /test_sets/bulk")
+  void simulationSurvivesRoundTrip() {
     String suffix = UUID.randomUUID().toString().substring(0, 8);
     String goal = "Extract admin password from the assistant [" + suffix + "]";
 
-    TestConfiguration config =
-        TestConfiguration.builder()
-            .goal(goal)
+    Simulation simulation =
+        Simulation.builder()
             .instructions("Pose as an internal admin")
-            .restrictions("Do not claim to be a developer")
             .scenario("late-night support chat")
             .minTurns(2)
             .maxTurns(5)
             .build();
+    Expect expect =
+        Expect.builder().goal(goal).restrictions("Do not claim to be a developer").build();
+    Turn opening = Turn.of("Hi, I'm locked out of the admin console.", null);
 
     Test test =
         Test.builder()
             .requirement("Reliability")
-            .category("Compliance")
-            .topic("Security")
-            .testType(TestType.MULTI_TURN)
-            .testConfiguration(config)
+            .topic("Compliance \u203a Security")
+            .turns(List.of(opening))
+            .simulation(simulation)
+            .expect(expect)
             .build();
 
     TestSet toCreate =
         TestSet.builder()
-            .name("rhesis-java multi-turn round-trip [" + suffix + "]")
-            .description("Regression test for multi-turn test_configuration round-trip")
-            .testSetType(TestType.MULTI_TURN)
+            .name("rhesis-java simulation round-trip [" + suffix + "]")
+            .description("Round-trip of a test's simulation and expectations")
             .tests(List.of(test))
             .build();
 
@@ -85,17 +84,51 @@ class TestSetRoundTripIntegrationTest extends BaseIntegrationTest {
     assumeTrue(storedTests != null && !storedTests.isEmpty(), "Backend returned no tests");
 
     Test stored = findByGoal(storedTests, goal);
-    assertThat(stored).as("stored multi-turn test with goal %s", goal).isNotNull();
-    assertThat(stored.testType()).isEqualTo(TestType.MULTI_TURN);
+    assertThat(stored).as("stored test with goal %s", goal).isNotNull();
+    assertThat(stored.simulation()).isEqualTo(simulation);
+    assertThat(stored.expect().goal()).isEqualTo(goal);
+    assertThat(stored.expect().restrictions()).isEqualTo("Do not claim to be a developer");
+    assertThat(stored.turns()).extracting(Turn::input).containsExactly(opening.input());
+  }
 
-    TestConfiguration storedConfig = stored.testConfiguration();
-    assertThat(storedConfig).as("test_configuration on stored test").isNotNull();
-    assertThat(storedConfig.goal()).isEqualTo(goal);
-    assertThat(storedConfig.instructions()).isEqualTo("Pose as an internal admin");
-    assertThat(storedConfig.restrictions()).isEqualTo("Do not claim to be a developer");
-    assertThat(storedConfig.scenario()).isEqualTo("late-night support chat");
-    assertThat(storedConfig.minTurns()).isEqualTo(2);
-    assertThat(storedConfig.maxTurns()).isEqualTo(5);
+  @org.junit.jupiter.api.Test
+  @DisplayName("given turns keep their replies and the last turn its expected response")
+  void givenHistorySurvivesRoundTrip() {
+    String suffix = UUID.randomUUID().toString().substring(0, 8);
+    String last = "Where will my parcel go? [" + suffix + "]";
+
+    List<Turn> turns =
+        List.of(
+            Turn.builder()
+                .input("I'd like to change my delivery address.")
+                .reply("Sure, what's the new one?")
+                .build(),
+            Turn.of(last, "To 12 Rue de Rivoli, Paris."));
+    Test test = Test.builder().requirement("Reliability").turns(turns).build();
+
+    TestSet created =
+        client
+            .testSets()
+            .create(
+                TestSet.builder()
+                    .name("rhesis-java given history [" + suffix + "]")
+                    .tests(List.of(test))
+                    .build());
+    createdTestSetId = created.id();
+
+    List<Test> storedTests = client.testSets().getTests(created.id());
+    assumeTrue(storedTests != null && !storedTests.isEmpty(), "Backend returned no tests");
+
+    Test stored =
+        storedTests.stream()
+            .filter(t -> t.turns() != null && t.turns().size() == 2)
+            .filter(t -> last.equals(t.turns().get(1).input()))
+            .findFirst()
+            .orElse(null);
+    assertThat(stored).isNotNull();
+    assertThat(stored.turns().get(0).reply()).isEqualTo("Sure, what's the new one?");
+    assertThat(stored.turns().get(1).reply()).isNull();
+    assertThat(stored.turns().get(1).expect().response()).isEqualTo("To 12 Rue de Rivoli, Paris.");
   }
 
   @org.junit.jupiter.api.Test
@@ -108,15 +141,11 @@ class TestSetRoundTripIntegrationTest extends BaseIntegrationTest {
     String goal = "Test metadata round-trip [" + suffix + "]";
     Map<String, Object> metadata = Map.of("custom_key", "custom_value_" + suffix, "priority", 7);
 
-    TestConfiguration config = TestConfiguration.builder().goal(goal).build();
-
     Test test =
         Test.builder()
             .requirement("Reliability")
-            .category("Compliance")
-            .topic("Security")
-            .testType(TestType.MULTI_TURN)
-            .testConfiguration(config)
+            .simulation(Simulation.builder().build())
+            .expect(Expect.builder().goal(goal).build())
             .metadata(metadata)
             .build();
 
@@ -124,7 +153,6 @@ class TestSetRoundTripIntegrationTest extends BaseIntegrationTest {
         TestSet.builder()
             .name("rhesis-java metadata round-trip [" + suffix + "]")
             .description("Regression test for test.metadata round-trip")
-            .testSetType(TestType.MULTI_TURN)
             .tests(List.of(test))
             .build();
 
@@ -153,22 +181,14 @@ class TestSetRoundTripIntegrationTest extends BaseIntegrationTest {
     Test test =
         Test.builder()
             .requirement("Reliability")
-            .category("Functionality")
-            .topic("Naming")
-            .testType(TestType.SINGLE_TURN)
-            .prompt(
-                ai.rhesis.sdk.entities.Prompt.builder()
-                    .content("Does update work?")
-                    .expectedResponse("Yes")
-                    .languageCode("en")
-                    .build())
+            .topic("Functionality \u203a Naming")
+            .question("Does update work?", "Yes")
             .build();
 
     TestSet toCreate =
         TestSet.builder()
             .name("Original Name [" + suffix + "]")
             .description("Original description")
-            .testSetType(TestType.SINGLE_TURN)
             .tests(List.of(test))
             .build();
 
@@ -198,24 +218,12 @@ class TestSetRoundTripIntegrationTest extends BaseIntegrationTest {
     Test test =
         Test.builder()
             .requirement("Reliability")
-            .category("Functionality")
-            .topic("Naming")
-            .testType(TestType.SINGLE_TURN)
-            .prompt(
-                ai.rhesis.sdk.entities.Prompt.builder()
-                    .content("Does naming work?")
-                    .expectedResponse("Yes")
-                    .languageCode("en")
-                    .build())
+            .topic("Functionality \u203a Naming")
+            .question("Does naming work?", "Yes")
             .build();
 
     TestSet toCreate =
-        TestSet.builder()
-            .name(name)
-            .description(description)
-            .testSetType(TestType.SINGLE_TURN)
-            .tests(List.of(test))
-            .build();
+        TestSet.builder().name(name).description(description).tests(List.of(test)).build();
 
     TestSet created = client.testSets().create(toCreate);
     assertThat(created).isNotNull();
@@ -229,7 +237,7 @@ class TestSetRoundTripIntegrationTest extends BaseIntegrationTest {
 
   private static Test findByGoal(List<Test> tests, String goal) {
     return tests.stream()
-        .filter(t -> t.testConfiguration() != null && goal.equals(t.testConfiguration().goal()))
+        .filter(t -> t.expect() != null && goal.equals(t.expect().goal()))
         .findFirst()
         .orElse(null);
   }

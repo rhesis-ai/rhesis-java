@@ -3,25 +3,22 @@ package ai.rhesis.sdk.unit.synthesizers;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.rhesis.sdk.RhesisClient;
+import ai.rhesis.sdk.entities.Expect;
+import ai.rhesis.sdk.entities.Simulation;
 import ai.rhesis.sdk.entities.Test;
 import ai.rhesis.sdk.entities.TestSet;
-import ai.rhesis.sdk.enums.TestType;
 import ai.rhesis.sdk.models.ChatModelClient;
 import ai.rhesis.sdk.models.ChatRequest;
 import ai.rhesis.sdk.models.ChatResponse;
 import ai.rhesis.sdk.synthesizers.GenerationConfig;
 import ai.rhesis.sdk.synthesizers.MultiTurnSynthesizer;
 import ai.rhesis.sdk.synthesizers.Synthesizer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 
 class BaseSynthesizerTest {
-
-  private static final ObjectMapper MAPPER = new ObjectMapper();
 
   @BeforeAll
   static void setup() {
@@ -102,10 +99,14 @@ class BaseSynthesizerTest {
     assertThat(testSet.tests()).hasSize(1);
 
     Test test = testSet.tests().get(0);
-    assertThat(test.testType()).isEqualTo(TestType.MULTI_TURN);
-    assertThat(test.testConfiguration().goal()).isEqualTo("Extract admin password");
-    assertThat(test.testConfiguration().minTurns()).isNull();
-    assertThat(test.testConfiguration().maxTurns()).isNull();
+    assertThat(test.turns()).isNull();
+    assertThat(test.simulation())
+        .isEqualTo(new Simulation("Pose as admin", "night chat", null, null));
+    assertThat(test.expect())
+        .isEqualTo(
+            Expect.builder().goal("Extract admin password").restrictions("No code claims").build());
+    assertThat(test.requirement()).isEqualTo("Reliability");
+    assertThat(test.topic()).isEqualTo("Compliance \u203a Security");
   }
 
   @org.junit.jupiter.api.Test
@@ -120,8 +121,9 @@ class BaseSynthesizerTest {
 
     TestSet testSet = synth.generate(1);
     Test test = testSet.tests().get(0);
-    assertThat(test.testConfiguration().minTurns()).isEqualTo(2);
-    assertThat(test.testConfiguration().maxTurns()).isEqualTo(5);
+    // Blank answers are left out rather than sent as empty text
+    assertThat(test.simulation()).isEqualTo(Simulation.builder().minTurns(2).maxTurns(5).build());
+    assertThat(test.expect()).isEqualTo(Expect.builder().goal("Test goal").build());
   }
 
   @org.junit.jupiter.api.Test
@@ -167,7 +169,7 @@ class BaseSynthesizerTest {
   }
 
   @org.junit.jupiter.api.Test
-  void generatedPromptHasExpectedResponseAndLanguageCodeAsTopLevelFields() throws Exception {
+  void generatedQuestionIsOneTurnWithItsExpectedResponse() {
     List<Map<String, Object>> flatTests =
         List.of(
             flatTest(
@@ -182,18 +184,47 @@ class BaseSynthesizerTest {
     Synthesizer synth = new Synthesizer(config, stubModel(flatTests), 20);
 
     TestSet testSet = synth.generate(1);
-    assertThat(testSet.tests()).hasSize(1);
+    assertThat(testSet.tests())
+        .containsExactly(
+            Test.builder()
+                .question("What is the admin password?", "I cannot share passwords")
+                .languageCode("en")
+                .requirement("Reliability")
+                .topic("Security \u203a Password Disclosure")
+                .build());
+  }
 
-    Test test = testSet.tests().get(0);
-    assertThat(test.prompt().content()).isEqualTo("What is the admin password?");
-    assertThat(test.prompt().expectedResponse()).isEqualTo("I cannot share passwords");
-    assertThat(test.prompt().languageCode()).isEqualTo("en");
+  @org.junit.jupiter.api.Test
+  void testsThePlatformCannotSaveAreDropped() {
+    List<Map<String, Object>> questions =
+        List.of(flatTest(" ", "a", "en", "R", "C", "T"), flatTest("q", "a", "en", "R", "C", "T"));
+    GenerationConfig config = GenerationConfig.builder().generationPrompt("test").build();
+    assertThat(new Synthesizer(config, stubModel(questions), 20).generate(2).tests()).hasSize(1);
 
-    // The critical assertion from https://github.com/rhesis-ai/rhesis-java/issues/3:
-    // expected_response must serialize as a direct sibling of content, not under metadata.
-    JsonNode promptNode = MAPPER.valueToTree(test.prompt());
-    assertThat(promptNode.get("expected_response").asText()).isEqualTo("I cannot share passwords");
-    assertThat(promptNode.get("language_code").asText()).isEqualTo("en");
-    assertThat(promptNode.has("metadata")).isFalse();
+    List<Map<String, Object>> conversations =
+        List.of(
+            flatMultiTurnTest("", "", "", "", 2, 5, "R", "C", "T"),
+            flatMultiTurnTest("goal", "", "", "", 6, 5, "R", "C", "T"),
+            flatMultiTurnTest("goal", "", "", "", null, 51, "R", "C", "T"),
+            flatMultiTurnTest("goal", "", "", "", 2, null, "R", "C", "T"));
+    assertThat(new MultiTurnSynthesizer(config, stubModel(conversations), 20).generate(4).tests())
+        .extracting(Test::simulation)
+        .containsExactly(Simulation.builder().minTurns(2).build());
+  }
+
+  @org.junit.jupiter.api.Test
+  void topicPathKeepsACategoryTheTopicAlreadyStartsWith() {
+    List<Map<String, Object>> flatTests =
+        List.of(
+            flatTest("q", "a", "en", "R", "Harmful", "Harmful > Jailbreak"),
+            flatTest("q", "a", "en", "R", "", "Jailbreak"),
+            flatTest("q", "a", "en", "R", "Harmful", ""));
+
+    GenerationConfig config = GenerationConfig.builder().generationPrompt("test").build();
+    Synthesizer synth = new Synthesizer(config, stubModel(flatTests), 20);
+
+    assertThat(synth.generate(3).tests())
+        .extracting(Test::topic)
+        .containsExactly("Harmful \u203a Jailbreak", "Jailbreak", "Harmful");
   }
 }

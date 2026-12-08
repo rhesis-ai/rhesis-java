@@ -9,6 +9,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -43,5 +44,24 @@ class ValidationTest {
     SynthesizerConfig invalidConfig = new SynthesizerConfig("", null, "");
     violations = validator.validate(invalidConfig);
     assertThat(violations).hasSize(2);
+  }
+
+  @Test
+  void testTestSetValidatesItsTestsTurns() {
+    TestSet valid =
+        TestSet.builder()
+            .name("set")
+            .tests(List.of(ai.rhesis.sdk.entities.Test.builder().question("hi", null).build()))
+            .build();
+    assertThat(validator.validate(valid)).isEmpty();
+
+    TestSet blankInput =
+        TestSet.builder()
+            .name("set")
+            .tests(List.of(ai.rhesis.sdk.entities.Test.builder().question(" ", null).build()))
+            .build();
+    assertThat(validator.validate(blankInput))
+        .extracting(v -> v.getPropertyPath().toString())
+        .containsExactly("tests[0].turns[0].input");
   }
 }

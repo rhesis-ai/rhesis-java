@@ -255,7 +255,7 @@ public class Main {
 
         TestSet generatedTestSet = new Synthesizer(config).generate(10);
         System.out.println("Generated Tests:");
-        generatedTestSet.tests().forEach(test -> System.out.println(test.prompt()));
+        generatedTestSet.tests().forEach(test -> System.out.println(test.turns()));
 
         // Push to the platform
         client.testSets().create(generatedTestSet);
@@ -263,11 +263,35 @@ public class Main {
 }
 ```
 
+### 3. Write Tests by Hand ✍️
+
+A test is a list of written `turns`, what it `expect`s, and optionally a `simulation` that continues the conversation toward a goal:
+
+```java
+// One question and its expected answer
+Test question = Test.builder()
+        .question("What is the refund window?", "30 days")
+        .topic("Support › Refunds")   // the first level is the category
+        .requirement("Answers policy questions")
+        .build();
+
+// A simulated conversation toward a goal
+Test conversation = Test.builder()
+        .simulation(Simulation.builder().scenario("A customer with a broken blender").maxTurns(6).build())
+        .expect(Expect.builder().goal("The assistant offers a refund or a replacement").build())
+        .build();
+
+client.testSets().create(TestSet.builder()
+        .name("Refund Tests")
+        .tests(List.of(question, conversation))
+        .build());
+```
+
 ## ⚡ Quick Start
 
 ### Generating Custom Test Sets 🛠️
 
-If none of the existing test sets fit your needs, you can generate your own. You can check out [app.rhesis.ai](http://app.rhesis.ai). There you can define requirements, scenarios and test configurations.
+If none of the existing test sets fit your needs, you can generate your own. You can check out [app.rhesis.ai](http://app.rhesis.ai). There you can define requirements, scenarios and tests.
 
 ### Examples 💡
 

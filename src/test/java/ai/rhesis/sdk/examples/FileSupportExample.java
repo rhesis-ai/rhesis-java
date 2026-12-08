@@ -3,7 +3,6 @@ package ai.rhesis.sdk.examples;
 import ai.rhesis.sdk.RhesisClient;
 import ai.rhesis.sdk.entities.File;
 import ai.rhesis.sdk.entities.Test;
-import ai.rhesis.sdk.enums.TestType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -21,9 +20,8 @@ public class FileSupportExample {
     Test test =
         Test.builder()
             .requirement("File Test Requirement")
-            .category("SDK")
-            .topic("Files")
-            .testType(TestType.SINGLE_TURN)
+            .topic("SDK \u203a Files")
+            .question("What does the attached file say?", "Hello, Rhesis!")
             .metadata(Map.of())
             .files(List.of(tempFile.toString()))
             .build();

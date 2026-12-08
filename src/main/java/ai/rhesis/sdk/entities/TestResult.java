@@ -8,12 +8,12 @@ import lombok.Builder;
 @Builder
 public record TestResult(
     @JsonProperty("id") String id,
-    @JsonProperty("test_configuration_id") String testConfigurationId,
     @JsonProperty("test_run_id") String testRunId,
-    @JsonProperty("prompt_id") String promptId,
     @JsonProperty("test_id") String testId,
     @JsonProperty("status_id") String statusId,
     @JsonProperty("status") Status status,
+    // The test as it ran
+    @JsonProperty("test_spec") Map<String, Object> testSpec,
     @JsonProperty("test_output") Map<String, Object> testOutput,
     @JsonProperty("test_metrics") Map<String, Object> testMetrics,
     @JsonProperty("test_reviews") Map<String, Object> testReviews)
