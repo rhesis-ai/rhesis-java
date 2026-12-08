@@ -1,5 +1,5 @@
 # Test infrastructure for Java SDK integration tests.
-# Mirrors the approach in rhesis-ai/rhesis (tests/docker-compose.test.yml).
+# Matches the "java" profile in rhesis-ai/rhesis tests/docker-compose.test.yml.
 #
 # Usage:
 #   docker compose -f docker-compose.test.yml up -d --wait
@@ -8,10 +8,13 @@
 
 x-database-config: &database-config
   DB_NAME: rhesis-db
-  APP_DB_USER: rhesis-user
-  APP_DB_PASS: rhesis-password
+  # The backend creates rhesis-app at migration and refuses to run as the superuser.
+  APP_DB_USER: rhesis-app
+  APP_DB_PASS: rhesis-app-password
+  ADMIN_DB_USER: rhesis-user
+  ADMIN_DB_PASS: rhesis-password
   DB_PORT: "5432"
-  DB_DRIVER: postgresql
+  DB_DRIVER: postgresql+psycopg
   DB_HOST: test-postgres
   DB_ENCRYPTION_KEY: Zb21wZbPsUpb-c2JKj8uMugk767pWXHFTsjocd0Orac=
 
@@ -30,6 +33,9 @@ x-backend-config: &backend-config
   QUICK_START: "true"
   BACKEND_ENV: local
   ENABLE_RHESIS_KEY: "true"
+  # Default models need a key; port 1 has no listener, so no call leaves.
+  RHESIS_API_KEY: rh-local-token
+  RHESIS_BASE_URL: "http://127.0.0.1:1"
 
 services:
   test-postgres:
@@ -80,7 +86,7 @@ services:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 20
       start_period: 60s
     networks:
       - test-network

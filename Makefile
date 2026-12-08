@@ -36,7 +36,13 @@ docker-up:
 	@echo "Seeding project scope on test token..."
 	@docker compose -f docker-compose.test.yml exec -T test-postgres \
 		psql -U rhesis-user -d rhesis-db -c \
-		"UPDATE token SET project_id = (SELECT id FROM project LIMIT 1);"
+		"UPDATE token SET project_id = (SELECT id FROM project LIMIT 1) \
+		 WHERE token_obfuscated = 'rh-...oken';"
+	@test "$$(docker compose -f docker-compose.test.yml exec -T test-postgres \
+		psql -U rhesis-user -d rhesis-db -tAc \
+		"SELECT count(*) FROM token WHERE token_obfuscated = 'rh-...oken' \
+		 AND project_id IS NOT NULL;" | tr -d '[:space:]')" = 1 \
+		|| (echo "rh-local-token is not project-scoped" && exit 1)
 
 docker-down:
 	docker compose -f docker-compose.test.yml down
